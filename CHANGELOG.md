@@ -80,6 +80,55 @@ All notable changes to this project are documented here. The format follows
   `tests/interaction-defer-error.test.js` covers deferred, replied, and
   unacknowledged failures.
 
+- Delete logging no longer throws on an uncached message. `messageDelete.js`
+  read `message.attachments.size` unconditionally, but a message that was never
+  cached arrives as a partial whose `attachments` is `undefined`, so a
+  `TypeError` aborted the delete-log entry before it was sent. The handler now
+  fetches a partial message and falls back to the fields the event still
+  carries, and `tests/message-delete-partial.test.js` covers both the
+  unfetchable partial and the fetchable one.
+- `/nuke` now acknowledges the Confirm button before cloning the channel.
+  The confirmation collector acknowledged only the Cancel branch, so clicking
+  Confirm ran the clone/delete chain without any response and Discord showed
+  "This interaction failed" once the 3 second window passed. The confirm path
+  now calls `deferUpdate()` first and replies with an ephemeral
+  "Failed to nuke this channel." message when the clone or delete throws,
+  instead of only writing to the console. `tests/nuke-confirm.test.js` pins the
+  acknowledgement order and both failure and cancel paths.
+
+- `/shop buy` no longer charges for a reward role the member already owns. The
+  role grant is idempotent, so a repeated purchase took the full price without
+  changing the member's roles. The buy path now checks
+  `interaction.member.roles.cache` after resolving the role and before
+  `spendEconomyCoins`, replies ephemerally that the member already has the role,
+  and leaves the balance untouched. `tests/shop-owned-role.test.js` pins the
+  owned-role refusal and the normal purchase path.
+- The mass-mentions AutoMod rule now covers `@everyone` and `@here`. The check
+  counted only user and role mentions, and discord.js records a server-wide ping
+  in `message.mentions.everyone` instead of the role collection, so an
+  `@everyone` message passed with the filter enabled. The rule now treats the
+  flag as a mass mention, records `@everyone/@here` in the audit metadata
+  without logging the message body, and `tests/automod-audit.test.js` covers
+  both pings plus the disabled-filter case.
+- `/giveaway reroll` now draws and announces the same number of winners as the
+  giveaway configuration, capped by the number of entries. It previously picked
+  exactly one entry while `endGiveawayNow` honoured `winners`, so a 3-winner
+  giveaway replaced one winner and the public message disagreed with the
+  original. Both paths now share `pickWinners()`, and
+  `tests/giveaway-scope.test.js` covers multi-winner rerolls, the entry cap,
+  single-winner rerolls, and the unchanged end path.
+- Anti-link no longer deletes a whitelisted link just because a sentence ends
+  right after it. `extractLinkHostnames()` trimmed `TRAILING_PUNCTUATION` only
+  from scheme-less hosts, while the `SCHEME_URL_PATTERN` match kept the closing
+  bracket, comma, semicolon or quote. `(see https://youtube.com)` and
+  `https://youtube.com,` therefore parsed as `youtube.com)` / `youtube.com,`,
+  failed `matchesWhitelistedHostname()`, and were removed with a warning even
+  though the README promises whitelisted domains pass "with or without
+  `https://`". The scheme match is now trimmed the same way; a path-level paren
+  such as `https://en.wikipedia.org/wiki/Foo_(bar)` still resolves to
+  `en.wikipedia.org`. `tests/antilink-whitelist.test.js` covers extraction, the
+  end-to-end whitelist pass, and that an unlisted URL followed by punctuation is
+  still blocked.
 - `/rank` and `/xpleaderboard` now report a real message count. Every ordinary
   chat message increments `user_guild_data.messages`, including messages sent
   inside the 60-second XP cooldown, while XP and level-ups still respect the
@@ -193,6 +242,15 @@ All notable changes to this project are documented here. The format follows
   or modulo by zero returns an error instead of a wrong number. Expressions with
   spaces (`1 + 2`) are accepted again, and malformed input such as `(1+2` is
   rejected instead of producing a partial result.
+
+- `/role add` and `/role remove` now respect the target member's role hierarchy.
+  Both subcommands checked only that the managed role sat below the caller, so a
+  junior moderator could add a role to, or remove a role from, a member whose
+  highest role was above their own — even though `/ban`, `/kick`, `/timeout`, and
+  `/warn` already refused that target. The commands now call `outranksMember()`
+  after the role checks and refuse with the same equal-or-higher wording; the
+  guild owner remains exempt. `tests/moderation.test.js` covers both subcommands
+  for an equal and a higher target, plus the owner path.
 
 ### Security
 
