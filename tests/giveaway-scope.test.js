@@ -229,6 +229,32 @@ test('giveaway start rejects an invalid duration without inserting a row', async
     );
 });
 
+test('giveaway start rejects durations past the Date range without inserting a row', async () => {
+    const guildId = unique('guild-a');
+
+    // 100000000w used to overflow setTimestamp() with a RangeError, and 100000w
+    // was silently stored even though the giveaway could never end.
+    for (const duration of ['100000000w', '100000w']) {
+        const interaction = makeInteraction({
+            guildId,
+            subcommand: 'start',
+            prize: 'Nitro',
+            duration
+        });
+
+        await giveawayCommand.execute(interaction, {});
+
+        assert.equal(interaction.sent.length, 0, `${duration} must not create a giveaway message`);
+        assert.equal(interaction.replies.length, 1, `${duration} must reply once`);
+        assert.match(descriptionOf(interaction.replies[0]), /Invalid duration/i);
+        assert.match(descriptionOf(interaction.replies[0]), /365d/);
+        assert.equal(
+            database.db.prepare('SELECT COUNT(*) AS count FROM giveaways WHERE guild_id = ?').get(guildId).count,
+            0
+        );
+    }
+});
+
 test('giveaway end announces the winners when entries exist', async () => {
     const guildId = unique('guild-a');
     const { row, messageId } = makeGiveaway({ guildId });
