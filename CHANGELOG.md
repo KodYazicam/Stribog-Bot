@@ -71,6 +71,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A command that throws after `deferReply()` now completes the deferred reply
+  with `editReply` instead of sending a `followUp`. Every deferring command
+  (`/leaderboard`, `/meme`, `/trivia`, `/clear`, `/ping`, `/weather`, and
+  `/config import`) previously left a permanent "Bot is thinking..." placeholder
+  when it failed, because `interactionCreate` branched on `replied || deferred`
+  and `followUp` does not acknowledge the original interaction.
+  `tests/interaction-defer-error.test.js` covers deferred, replied, and
+  unacknowledged failures.
+
 - Delete logging no longer throws on an uncached message. `messageDelete.js`
   read `message.attachments.size` unconditionally, but a message that was never
   cached arrives as a partial whose `attachments` is `undefined`, so a
