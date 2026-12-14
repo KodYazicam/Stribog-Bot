@@ -78,6 +78,13 @@ All notable changes to this project are documented here. The format follows
   `spendEconomyCoins`, replies ephemerally that the member already has the role,
   and leaves the balance untouched. `tests/shop-owned-role.test.js` pins the
   owned-role refusal and the normal purchase path.
+- The mass-mentions AutoMod rule now covers `@everyone` and `@here`. The check
+  counted only user and role mentions, and discord.js records a server-wide ping
+  in `message.mentions.everyone` instead of the role collection, so an
+  `@everyone` message passed with the filter enabled. The rule now treats the
+  flag as a mass mention, records `@everyone/@here` in the audit metadata
+  without logging the message body, and `tests/automod-audit.test.js` covers
+  both pings plus the disabled-filter case.
 - `/giveaway reroll` now draws and announces the same number of winners as the
   giveaway configuration, capped by the number of entries. It previously picked
   exactly one entry while `endGiveawayNow` honoured `winners`, so a 3-winner
