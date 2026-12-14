@@ -78,6 +78,15 @@ All notable changes to this project are documented here. The format follows
   fetches a partial message and falls back to the fields the event still
   carries, and `tests/message-delete-partial.test.js` covers both the
   unfetchable partial and the fetchable one.
+- `/nuke` now acknowledges the Confirm button before cloning the channel.
+  The confirmation collector acknowledged only the Cancel branch, so clicking
+  Confirm ran the clone/delete chain without any response and Discord showed
+  "This interaction failed" once the 3 second window passed. The confirm path
+  now calls `deferUpdate()` first and replies with an ephemeral
+  "Failed to nuke this channel." message when the clone or delete throws,
+  instead of only writing to the console. `tests/nuke-confirm.test.js` pins the
+  acknowledgement order and both failure and cancel paths.
+
 - `/shop buy` no longer charges for a reward role the member already owns. The
   role grant is idempotent, so a repeated purchase took the full price without
   changing the member's roles. The buy path now checks
