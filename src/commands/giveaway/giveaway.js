@@ -68,7 +68,7 @@ module.exports = {
                     embeds: [
                         new EmbedBuilder()
                             .setColor(colors.danger)
-                            .setDescription('Invalid duration format. Use: 1m, 1h, 1d, 1w')
+                            .setDescription('Invalid duration. Use 1m, 1h, 1d, or 1w (maximum 365d).')
                     ],
                     ephemeral: true
                 });
@@ -214,6 +214,11 @@ module.exports = {
     }
 };
 
+// Discord timestamps and the scheduler both stop being useful past a year, and
+// an overflowing duration (e.g. 100000000w) makes EmbedBuilder.setTimestamp()
+// throw a RangeError before the giveaway is stored. Cap it like /reminder does.
+const MAX_GIVEAWAY_DURATION = 365 * 24 * 60 * 60 * 1000;
+
 function parseDuration(str) {
     const match = str.match(/^(\d+)(m|h|d|w)$/);
     if (!match) return null;
@@ -228,7 +233,9 @@ function parseDuration(str) {
         'w': 7 * 24 * 60 * 60 * 1000
     };
 
-    return value * multipliers[unit];
+    const duration = value * multipliers[unit];
+    if (!Number.isFinite(duration) || duration <= 0 || duration > MAX_GIVEAWAY_DURATION) return null;
+    return duration;
 }
 
 // Draw the configured number of distinct winners, capped by the entry count.
