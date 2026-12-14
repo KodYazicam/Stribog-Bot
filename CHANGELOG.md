@@ -71,6 +71,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `/shop buy` no longer charges for a reward role the member already owns. The
+  role grant is idempotent, so a repeated purchase took the full price without
+  changing the member's roles. The buy path now checks
+  `interaction.member.roles.cache` after resolving the role and before
+  `spendEconomyCoins`, replies ephemerally that the member already has the role,
+  and leaves the balance untouched. `tests/shop-owned-role.test.js` pins the
+  owned-role refusal and the normal purchase path.
 - `/rank` and `/xpleaderboard` now report a real message count. Every ordinary
   chat message increments `user_guild_data.messages`, including messages sent
   inside the 60-second XP cooldown, while XP and level-ups still respect the
@@ -184,6 +191,15 @@ All notable changes to this project are documented here. The format follows
   or modulo by zero returns an error instead of a wrong number. Expressions with
   spaces (`1 + 2`) are accepted again, and malformed input such as `(1+2` is
   rejected instead of producing a partial result.
+
+- `/role add` and `/role remove` now respect the target member's role hierarchy.
+  Both subcommands checked only that the managed role sat below the caller, so a
+  junior moderator could add a role to, or remove a role from, a member whose
+  highest role was above their own — even though `/ban`, `/kick`, `/timeout`, and
+  `/warn` already refused that target. The commands now call `outranksMember()`
+  after the role checks and refuse with the same equal-or-higher wording; the
+  guild owner remains exempt. `tests/moderation.test.js` covers both subcommands
+  for an equal and a higher target, plus the owner path.
 
 ### Security
 
