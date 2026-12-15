@@ -2,6 +2,7 @@ const { SlashCommandBuilder, EmbedBuilder } = require('discord.js');
 const { colors } = require('../../config/config');
 const { ensureEconomy, updateEconomyBalance, updateEconomyWork } = require('../../utils/database');
 const { economy } = require('../../config/config');
+const { formatDuration } = require('../../utils/duration');
 
 const jobs = [
     { name: 'Developer', emoji: '💻', min: 50, max: 150 },
@@ -60,7 +61,7 @@ module.exports = {
             .setTitle(`${job.emoji} Work Complete!`)
             .setDescription(`You worked as a **${job.name}** and earned **${earnings.toLocaleString()}** coins!`)
             .addFields({ name: 'New Balance', value: `${newBalance.toLocaleString()} coins`, inline: true })
-            .setFooter({ text: 'You can work again in 30 minutes' })
+            .setFooter({ text: `You can work again in ${formatDuration(cooldown)}` })
             .setTimestamp();
 
         await interaction.reply({ embeds: [embed] });
