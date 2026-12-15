@@ -382,35 +382,82 @@ test('giveaway end reports an already ended giveaway and reroll reports a runnin
     }
 });
 
-test('giveaway end and reroll stop quietly when the channel or message is gone', async () => {
+test('giveaway end marks the giveaway ended and warns when the channel is gone', async () => {
     const guildId = unique('guild-a');
-    const ending = makeGiveaway({ guildId });
-    const rerolling = makeGiveaway({ guildId, ended: true });
+    const { messageId } = makeGiveaway({ guildId });
     const missingChannel = { channels: { fetch: async () => { throw new Error('missing channel'); } } };
+    const interaction = makeInteraction({ guildId, subcommand: 'end', messageId });
+
+    try {
+        await giveawayCommand.execute(interaction, missingChannel);
+
+        assert.equal(database.getGiveaway.get(messageId).ended, 1, 'the orphaned row must be marked ended');
+        assert.equal(interaction.replies.length, 1);
+        assert.match(descriptionOf(interaction.replies[0]), /no longer exists/i);
+        assert.equal(interaction.replies[0].ephemeral, true);
+    } finally {
+        cleanup(messageId);
+    }
+});
+
+test('giveaway end marks the giveaway ended and warns when the message is gone', async () => {
+    const guildId = unique('guild-a');
+    const { messageId } = makeGiveaway({ guildId });
     const missingMessage = {
         channels: {
             fetch: async () => ({ messages: { fetch: async () => { throw new Error('missing message'); } } })
         }
     };
+    const interaction = makeInteraction({ guildId, subcommand: 'end', messageId });
 
     try {
-        const endInteraction = makeInteraction({ guildId, subcommand: 'end', messageId: ending.messageId });
-        await giveawayCommand.execute(endInteraction, missingChannel);
-        assert.equal(database.getGiveaway.get(ending.messageId).ended, 0, 'a missing channel must not end the row');
+        await giveawayCommand.execute(interaction, missingMessage);
 
-        const endMissingMessage = makeInteraction({ guildId, subcommand: 'end', messageId: ending.messageId });
-        await giveawayCommand.execute(endMissingMessage, missingMessage);
-        assert.equal(database.getGiveaway.get(ending.messageId).ended, 0, 'a missing message must not end the row');
-
-        const rerollMissingChannel = makeInteraction({ guildId, subcommand: 'reroll', messageId: rerolling.messageId });
-        await giveawayCommand.execute(rerollMissingChannel, missingChannel);
-        assert.equal(rerollMissingChannel.replies.length, 0);
-
-        const rerollMissingMessage = makeInteraction({ guildId, subcommand: 'reroll', messageId: rerolling.messageId });
-        await giveawayCommand.execute(rerollMissingMessage, missingMessage);
-        assert.equal(rerollMissingMessage.replies.length, 0);
+        assert.equal(database.getGiveaway.get(messageId).ended, 1, 'the orphaned row must be marked ended');
+        assert.equal(interaction.replies.length, 1);
+        assert.match(descriptionOf(interaction.replies[0]), /no longer exists/i);
+        assert.equal(interaction.replies[0].ephemeral, true);
     } finally {
-        cleanup(ending.messageId);
-        cleanup(rerolling.messageId);
+        cleanup(messageId);
+    }
+});
+
+test('giveaway reroll replies with an error when the channel is gone', async () => {
+    const guildId = unique('guild-a');
+    const { messageId } = makeGiveaway({ guildId, ended: true });
+    const missingChannel = { channels: { fetch: async () => { throw new Error('missing channel'); } } };
+    const interaction = makeInteraction({ guildId, subcommand: 'reroll', messageId });
+
+    try {
+        await giveawayCommand.execute(interaction, missingChannel);
+
+        assert.equal(database.getGiveaway.get(messageId).ended, 1);
+        assert.equal(interaction.replies.length, 1, 'the interaction must not be left unanswered');
+        assert.match(descriptionOf(interaction.replies[0]), /no longer exists/i);
+        assert.equal(interaction.replies[0].ephemeral, true);
+    } finally {
+        cleanup(messageId);
+    }
+});
+
+test('giveaway reroll replies with an error when the message is gone', async () => {
+    const guildId = unique('guild-a');
+    const { messageId } = makeGiveaway({ guildId, ended: true });
+    const missingMessage = {
+        channels: {
+            fetch: async () => ({ messages: { fetch: async () => { throw new Error('missing message'); } } })
+        }
+    };
+    const interaction = makeInteraction({ guildId, subcommand: 'reroll', messageId });
+
+    try {
+        await giveawayCommand.execute(interaction, missingMessage);
+
+        assert.equal(database.getGiveaway.get(messageId).ended, 1);
+        assert.equal(interaction.replies.length, 1, 'the interaction must not be left unanswered');
+        assert.match(descriptionOf(interaction.replies[0]), /no longer exists/i);
+        assert.equal(interaction.replies[0].ephemeral, true);
+    } finally {
+        cleanup(messageId);
     }
 });
