@@ -2,6 +2,43 @@ const { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits, ActionRowBuilder
 const { colors } = require('../../config/config');
 const { getShopItems, getShopItem, insertShopItem, deleteShopItem, ensureEconomy, spendEconomyCoins, addEconomyCoins } = require('../../utils/database');
 
+// Discord rejects a 26th embed field and an embed over 6000 characters, so one
+// page stays under both limits with room for the title, description and footer.
+const PAGE_FIELDS = 25;
+const PAGE_CHARS = 5000;
+
+function shopField(item) {
+    let itemDesc = item.description || 'No description';
+    if (item.role_id) {
+        itemDesc += `\n🎭 Grants role: <@&${item.role_id}>`;
+    }
+    return {
+        name: `#${item.id} - ${item.name}`.slice(0, 256),
+        value: `💰 **${item.price.toLocaleString()}** coins\n${itemDesc}`.slice(0, 1024),
+        inline: true
+    };
+}
+
+/** Split shop items into embed pages that respect both Discord limits. */
+function paginate(items) {
+    const pages = [];
+    let page = [];
+    let chars = 0;
+    for (const item of items) {
+        const field = shopField(item);
+        const size = field.name.length + field.value.length;
+        if (page.length && (page.length >= PAGE_FIELDS || chars + size > PAGE_CHARS)) {
+            pages.push(page);
+            page = [];
+            chars = 0;
+        }
+        page.push(field);
+        chars += size;
+    }
+    if (page.length) pages.push(page);
+    return pages;
+}
+
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('shop')
@@ -9,7 +46,12 @@ module.exports = {
         .addSubcommand(subcommand =>
             subcommand
                 .setName('view')
-                .setDescription('View available items'))
+                .setDescription('View available items')
+                .addIntegerOption(option =>
+                    option.setName('page')
+                        .setDescription('Page number')
+                        .setMinValue(1)
+                        .setRequired(false)))
         .addSubcommand(subcommand =>
             subcommand
                 .setName('buy')
@@ -66,23 +108,30 @@ module.exports = {
                 });
             }
 
+            // A guild can add items without a limit, so render one safe page
+            // at a time instead of building an embed Discord will reject.
+            const pages = paginate(items);
+            const requested = interaction.options.getInteger('page') ?? 1;
+            const page = Math.min(Math.max(1, requested), pages.length);
+            const pageCount = pages.length;
+
             const embed = new EmbedBuilder()
                 .setColor(colors.primary)
                 .setTitle('🛒 Server Shop')
-                .setDescription('Use `/shop buy <id>` to purchase an item!')
-                .setFooter({ text: `${items.length} items available` });
-
-            items.forEach(item => {
-                let itemDesc = item.description || 'No description';
-                if (item.role_id) {
-                    itemDesc += `\n🎭 Grants role: <@&${item.role_id}>`;
-                }
-                embed.addFields({
-                    name: `#${item.id} - ${item.name}`,
-                    value: `💰 **${item.price.toLocaleString()}** coins\n${itemDesc}`,
-                    inline: true
+                .setDescription(
+                    pageCount > 1
+                        ? `Use \`/shop buy <id>\` to purchase an item!\nUse \`/shop view page:<n>\` to see the rest.`
+                        : 'Use `/shop buy <id>` to purchase an item!'
+                )
+                .setFooter({
+                    text: pageCount > 1
+                        ? `${items.length} items available · page ${page}/${pageCount}`
+                        : `${items.length} items available`
                 });
-            });
+
+            for (const field of pages[page - 1]) {
+                embed.addFields(field);
+            }
 
             await interaction.reply({ embeds: [embed] });
 
