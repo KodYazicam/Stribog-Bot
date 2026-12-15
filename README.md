@@ -590,6 +590,8 @@ Prefix command invocations are consumed before leveling and are not counted.
 The main configuration file is located at `src/config/config.js`:
 
 ```javascript
+const { resolvePrefix } = require('./prefix');
+
 module.exports = {
     // Embed colors (hex values)
     colors: {
@@ -599,27 +601,41 @@ module.exports = {
         danger: 0xED4245,    // Red - errors/bans
         info: 0x5865F2       // Blue - information
     },
-    
+
+    // Emojis used by shared embeds
+    emojis: {
+        success: '✅',
+        error: '❌',
+        warning: '⚠️',
+        loading: '⏳',
+        info: 'ℹ️'
+    },
+
     // Default cooldown in seconds
     cooldown: 3,
-    
+
+    // Read from the environment; no edit needed for normal use
+    prefix: resolvePrefix(process.env.PREFIX),
+    owner: process.env.OWNER_ID || null,
+
     // Economy settings
     economy: {
-        dailyAmount: 100,           // Daily reward amount
-        workMinAmount: 50,          // Minimum work earnings
-        workMaxAmount: 200,         // Maximum work earnings
-        workCooldown: 3600000,      // Work cooldown (1 hour in ms)
-        dailyCooldown: 86400000     // Daily cooldown (24 hours in ms)
+        dailyAmount: 100,                   // Daily reward amount
+        workCooldown: 30 * 60 * 1000,        // Work cooldown (30 minutes in ms)
+        dailyCooldown: 24 * 60 * 60 * 1000   // Daily cooldown (24 hours in ms)
     },
-    
+
     // Leveling settings
     leveling: {
-        xpPerMessage: 15,           // Base XP per message
-        xpVariance: 10,             // Random variance (+/-)
-        xpCooldown: 60000           // XP cooldown (1 minute in ms)
+        xpPerMessage: [10, 20],  // [min, max] XP per message
+        xpCooldown: 60 * 1000,   // XP cooldown (1 minute in ms)
+        baseXP: 100,            // Base XP for the level curve
+        xpMultiplier: 1.5       // XP curve growth per level
     }
 };
 ```
+
+`/work` picks a payout range per job from `src/commands/economy/work.js`; there is no global work min/max setting.
 
 ### Changing Colors
 
@@ -657,11 +673,12 @@ To adjust how fast users level up:
 
 ```javascript
 leveling: {
-    xpPerMessage: 25,    // More XP per message
-    xpVariance: 15,      // More randomness
-    xpCooldown: 30000    // 30 second cooldown
+    xpPerMessage: [15, 30],  // [min, max] XP per message
+    xpCooldown: 30000       // 30 second cooldown
 }
 ```
+
+`xpPerMessage` must stay a two-element `[min, max]` array: `randomXpGain()` destructures it, so a plain number throws on every message and stops leveling.
 
 ---
 
