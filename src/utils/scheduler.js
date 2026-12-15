@@ -67,39 +67,71 @@ async function checkGiveaways(client) {
     }
 }
 
+// Keep a slow tick from overlapping the next one: without this, a reminder
+// whose delivery hangs would be fetched again by the next interval and could
+// be sent twice.
+let remindersRunning = false;
+
 async function checkReminders(client) {
-    const now = Date.now();
-    const dueReminders = getReminders.all(now);
+    if (remindersRunning) return;
+    remindersRunning = true;
 
-    for (const reminder of dueReminders) {
-        try {
-            const channel = await client.channels.fetch(reminder.channel_id).catch(() => null);
-            const user = await client.users.fetch(reminder.user_id).catch(() => null);
+    try {
+        const now = Date.now();
+        const dueReminders = getReminders.all(now);
+        const seen = new Set();
 
-            if (user) {
+        for (const reminder of dueReminders) {
+            // Never process the same row twice in one tick, even if the query
+            // ever returns duplicates.
+            if (seen.has(reminder.id)) continue;
+            seen.add(reminder.id);
+
+            try {
+                const channel = await client.channels.fetch(reminder.channel_id).catch(() => null);
+                const user = await client.users.fetch(reminder.user_id).catch(() => null);
+
                 const embed = new EmbedBuilder()
                     .setColor(colors.info)
                     .setTitle('⏰ Reminder!')
                     .setDescription(reminder.message)
                     .setTimestamp();
 
-                if (channel) {
-                    await channel.send({
-                        content: `<@${reminder.user_id}>`,
-                        embeds: [embed]
-                    }).catch(async () => {
-                        await user.send({ embeds: [embed] }).catch(() => {});
-                    });
-                } else {
-                    await user.send({ embeds: [embed] }).catch(() => {});
-                }
-            }
+                let delivered = false;
 
-            deleteReminder.run(reminder.id);
-        } catch (error) {
-            console.error('Reminder error:', error);
-            deleteReminder.run(reminder.id);
+                if (channel) {
+                    try {
+                        await channel.send({
+                            content: `<@${reminder.user_id}>`,
+                            embeds: [embed]
+                        });
+                        delivered = true;
+                    } catch {
+                        // Fall back to a DM below.
+                    }
+                }
+
+                if (!delivered && user) {
+                    try {
+                        await user.send({ embeds: [embed] });
+                        delivered = true;
+                    } catch {
+                        // Delivery failed; keep the row so the next tick retries.
+                    }
+                }
+
+                if (delivered) {
+                    deleteReminder.run(reminder.id);
+                } else {
+                    console.error(`Reminder ${reminder.id} could not be delivered; keeping it for the next tick`);
+                }
+            } catch (error) {
+                // An unexpected error must not lose the reminder either.
+                console.error('Reminder error:', error);
+            }
         }
+    } finally {
+        remindersRunning = false;
     }
 }
 
