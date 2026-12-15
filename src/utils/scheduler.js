@@ -10,7 +10,7 @@ const {
     deleteReminder
 } = require('./database');
 
-async function checkGiveaways(client) {
+async function processEndedGiveaways(client) {
     const now = Date.now();
     const endedGiveaways = getActiveGiveaways.all(now);
 
@@ -64,6 +64,20 @@ async function checkGiveaways(client) {
             console.error('Giveaway end error:', error);
             endGiveaway.run(giveaway.message_id);
         }
+    }
+}
+
+// Overlapping giveaway ticks would read the same ended = 0 rows before either
+// tick marks them ended, so both would announce winners and end the giveaway.
+let giveawaysRunning = false;
+
+async function checkGiveaways(client) {
+    if (giveawaysRunning) return;
+    giveawaysRunning = true;
+    try {
+        await processEndedGiveaways(client);
+    } finally {
+        giveawaysRunning = false;
     }
 }
 
