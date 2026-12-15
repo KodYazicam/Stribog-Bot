@@ -139,7 +139,18 @@ module.exports = {
                 });
             }
 
-            await endGiveawayNow(client, giveaway);
+            const result = await endGiveawayNow(client, giveaway);
+
+            if (!result.ok) {
+                return interaction.reply({
+                    embeds: [
+                        new EmbedBuilder()
+                            .setColor(colors.warning)
+                            .setDescription('The giveaway message no longer exists. The giveaway has been marked as ended.')
+                    ],
+                    ephemeral: true
+                });
+            }
 
             await interaction.reply({
                 embeds: [
@@ -177,10 +188,28 @@ module.exports = {
             }
 
             const channel = await client.channels.fetch(giveaway.channel_id).catch(() => null);
-            if (!channel) return;
+            if (!channel) {
+                return interaction.reply({
+                    embeds: [
+                        new EmbedBuilder()
+                            .setColor(colors.danger)
+                            .setDescription('The giveaway message no longer exists.')
+                    ],
+                    ephemeral: true
+                });
+            }
 
             const message = await channel.messages.fetch(messageId).catch(() => null);
-            if (!message) return;
+            if (!message) {
+                return interaction.reply({
+                    embeds: [
+                        new EmbedBuilder()
+                            .setColor(colors.danger)
+                            .setDescription('The giveaway message no longer exists.')
+                    ],
+                    ephemeral: true
+                });
+            }
 
             const entries = getGiveawayEntries.all(giveaway.id);
             if (entries.length === 0) {
@@ -248,10 +277,16 @@ function pickWinners(entries, count) {
 
 async function endGiveawayNow(client, giveaway) {
     const channel = await client.channels.fetch(giveaway.channel_id).catch(() => null);
-    if (!channel) return;
+    if (!channel) {
+        endGiveaway.run(giveaway.message_id);
+        return { ok: false, reason: 'missing_channel' };
+    }
 
     const message = await channel.messages.fetch(giveaway.message_id).catch(() => null);
-    if (!message) return;
+    if (!message) {
+        endGiveaway.run(giveaway.message_id);
+        return { ok: false, reason: 'missing_message' };
+    }
 
     endGiveaway.run(giveaway.message_id);
 
@@ -281,7 +316,7 @@ async function endGiveawayNow(client, giveaway) {
                     .setDescription(`No one entered the giveaway for **${giveaway.prize}**`)
             ]
         });
-        return;
+        return { ok: true };
     }
 
     const winners = pickWinners(entries, giveaway.winners);
@@ -297,6 +332,8 @@ async function endGiveawayNow(client, giveaway) {
                 .setTimestamp()
         ]
     });
+
+    return { ok: true };
 }
 
 module.exports.endGiveawayNow = endGiveawayNow;
