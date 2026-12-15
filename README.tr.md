@@ -154,7 +154,7 @@ Ekonomi **sunucuya özeldir**; her sunucunun bakiyesi ayrı tutulur. `/give` tek
 | Ayar | Varsayılan |
 |------|------------|
 | Günlük ödül | 100 coin |
-| Çalışma kazancı | 50–200 coin |
+| Çalışma kazancı | 20–200 coin (işe göre) |
 | Çalışma bekleme süresi | 30 dakika |
 | Günlük ödül bekleme süresi | 24 saat |
 | Mesaj başına XP | 10–20 |

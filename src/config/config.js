@@ -20,8 +20,6 @@ module.exports = {
     owner: process.env.OWNER_ID || null,
     economy: {
         dailyAmount: 100,
-        workMinAmount: 50,
-        workMaxAmount: 200,
         workCooldown: 30 * 60 * 1000,
         dailyCooldown: 24 * 60 * 60 * 1000
     },
