@@ -232,7 +232,7 @@ test('prefix parser maps every economy command option from slash metadata', asyn
 
     parsed = await parse('shop view');
     assert.equal(parsed.subcommand, 'view');
-    assert.deepEqual(parsed.values, {});
+    assert.deepEqual(parsed.values, { page: null });
 
     parsed = await parse('shop buy 7');
     assert.equal(parsed.subcommand, 'buy');
