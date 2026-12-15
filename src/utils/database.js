@@ -153,6 +153,25 @@ db.exec(`
     );
 `);
 
+// Server-wide disables store channel_id = NULL, and SQLite treats every NULL
+// as distinct in a UNIQUE constraint. The table-level UNIQUE therefore never
+// deduplicated them, so INSERT OR IGNORE kept adding identical rows. Collapse
+// existing duplicates and enforce the missing uniqueness with a partial index.
+db.exec(`
+    DELETE FROM disabled_commands
+    WHERE channel_id IS NULL
+      AND id NOT IN (
+          SELECT MIN(id)
+          FROM disabled_commands
+          WHERE channel_id IS NULL
+          GROUP BY guild_id, command_name
+      );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS disabled_commands_server_wide
+        ON disabled_commands(guild_id, command_name)
+        WHERE channel_id IS NULL;
+`);
+
 try {
     db.exec('ALTER TABLE guilds ADD COLUMN support_role TEXT');
 } catch {
