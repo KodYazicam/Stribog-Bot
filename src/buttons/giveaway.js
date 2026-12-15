@@ -1,4 +1,4 @@
-const { EmbedBuilder } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = require('discord.js');
 const { colors } = require('../config/config');
 const { getGiveaway, getGiveawayEntries, addGiveawayEntry, removeGiveawayEntry, checkGiveawayEntry } = require('../utils/database');
 
@@ -65,10 +65,22 @@ module.exports = {
 
 async function updateEntryCount(interaction, count) {
     try {
-        const row = interaction.message.components[0];
-        if (!row) return;
-        const button = row.components[0];
-        button.setLabel(`Enter (${count})`);
-        await interaction.message.edit({ components: [row] });
-    } catch {}
+        const existing = interaction.message?.components?.[0]?.components?.[0];
+        if (!existing) return;
+        // Message components are read-only structures: setLabel() only exists on
+        // ButtonBuilder. Rebuild the button instead of mutating the received one.
+        const button = new ButtonBuilder()
+            .setCustomId(existing.customId)
+            .setLabel(`Enter (${count})`)
+            .setStyle(existing.style ?? ButtonStyle.Primary)
+            .setDisabled(Boolean(existing.disabled));
+        if (existing.emoji) button.setEmoji(existing.emoji);
+        await interaction.message.edit({
+            components: [new ActionRowBuilder().addComponents(button)]
+        });
+    } catch (error) {
+        // A deleted message is expected, but a programming error must not
+        // disappear: log it instead of failing the whole button interaction.
+        console.error('Giveaway entry-count update failed:', error);
+    }
 }
